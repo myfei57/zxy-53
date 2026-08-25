@@ -49,6 +49,10 @@ func (r *Reader) OffsetFor(id string) (Offset, bool) {
 	return r.offsets.OffsetFor(id)
 }
 
+func (r *Reader) Revision() int {
+	return r.offsets.Revision()
+}
+
 func (r *Reader) Recent(n int) []Reading {
 	r.mu.Lock()
 	defer r.mu.Unlock()

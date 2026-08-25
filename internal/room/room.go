@@ -29,6 +29,7 @@ type Catalog struct {
 	order      []string
 	zones      map[string]string
 	offsets    map[string]float64
+	offsetRev  int
 	st         *store.Store
 	file       string
 	namespaces *ns.Catalog

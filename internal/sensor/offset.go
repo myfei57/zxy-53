@@ -16,14 +16,13 @@ type Offset struct {
 type OffsetTable struct {
 	mu      sync.Mutex
 	offsets map[string]Offset
-	pending map[string]Offset
 	rev     int
 	st      *store.Store
 	file    string
 }
 
 func NewOffsetTable(st *store.Store) (*OffsetTable, error) {
-	t := &OffsetTable{offsets: make(map[string]Offset), pending: make(map[string]Offset), st: st, file: "offsets.json"}
+	t := &OffsetTable{offsets: make(map[string]Offset), st: st, file: "offsets.json"}
 	if st.Exists(t.file) {
 		var saved struct {
 			Revision int
@@ -38,18 +37,23 @@ func NewOffsetTable(st *store.Store) (*OffsetTable, error) {
 	return t, nil
 }
 
+// Calibrate applies the offset for id to the live table immediately so that
+// subsequent reads (OffsetFor) and temperature conversion pick it up at once.
+// The previous value is restored on persistence failure.
 func (t *OffsetTable) Calibrate(id string, value float64) (Offset, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.rev++
+	prev, hadPrev := t.offsets[id]
 	offset := Offset{Value: value, AppliedAt: time.Now().UTC().Format(time.RFC3339), Revision: t.rev}
-	t.pending[id] = offset
-	if err := t.st.WriteJSON("offsets-pending.json", struct {
-		Revision int
-		Offsets  map[string]Offset
-	}{Revision: t.rev, Offsets: t.pending}); err != nil {
+	t.offsets[id] = offset
+	if err := t.persistLocked(); err != nil {
+		if hadPrev {
+			t.offsets[id] = prev
+		} else {
+			delete(t.offsets, id)
+		}
 		t.rev--
-		delete(t.pending, id)
 		return Offset{}, err
 	}
 	return offset, nil
@@ -76,4 +80,11 @@ func (t *OffsetTable) All() map[string]Offset {
 		out[id] = offset
 	}
 	return out
+}
+
+func (t *OffsetTable) persistLocked() error {
+	return t.st.WriteJSON(t.file, struct {
+		Revision int
+		Offsets  map[string]Offset
+	}{Revision: t.rev, Offsets: t.offsets})
 }

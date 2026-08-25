@@ -9,6 +9,7 @@ import (
 type SensorReader interface {
 	ApplyRaw(id string, rawTemp, humidity float64) sensor.Reading
 	OffsetFor(id string) (sensor.Offset, bool)
+	Revision() int
 }
 
 func DisplayTemp(c *Catalog, source SensorReader, roomID string, rawTemp, humidity float64) (float64, float64, error) {
@@ -17,8 +18,11 @@ func DisplayTemp(c *Catalog, source SensorReader, roomID string, rawTemp, humidi
 		return 0, 0, ErrRoomNotFound
 	}
 	c.mu.Lock()
-	if c.offsets == nil {
+	// Drop the cached offsets when the offset table revision moved on, so a
+	// freshly calibrated offset is picked up on the very next conversion.
+	if c.offsets == nil || c.offsetRev != source.Revision() {
 		c.offsets = make(map[string]float64)
+		c.offsetRev = source.Revision()
 	}
 	offset, ok := c.offsets[r.SensorID]
 	if !ok {
