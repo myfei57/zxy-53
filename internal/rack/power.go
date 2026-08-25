@@ -6,7 +6,9 @@ type PowerBroker interface {
 }
 
 func PowerOff(broker PowerBroker, r Rack, branchIDs []string) ([]string, error) {
-	ops := broker.Plan(branchIDs, true)
+	// 下电顺序：先断开全部支路，最后断总闸。
+	// 先断总闸会导致支路尚未断开即整体失电（存储阵列异常掉电）。
+	ops := broker.Plan(branchIDs, false)
 	if err := broker.Execute(ops); err != nil {
 		return nil, err
 	}
