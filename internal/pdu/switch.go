@@ -12,6 +12,8 @@ func NewSwitch() *Switch {
 }
 
 func (s *Switch) SetPath(unitID, path string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.path[unitID] = path
 }
 
